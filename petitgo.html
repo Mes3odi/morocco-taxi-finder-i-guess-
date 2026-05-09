@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>PetitGo — Moroccan Taxi App</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Raleway:wght@300;400;500;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+/* ===== TOKENS ===== */
+:root {
+  --gold: #C9A84C;
+  --gold-light: #E8C870;
+  --gold-dim: rgba(201,168,76,0.15);
+  --dark: #090806;
+  --surface: #131109;
+  --surface2: #1C1912;
+  --surface3: #252018;
+  --text: #F2E8D5;
+  --text-muted: #7A7060;
+  --city-color: #E74C3C;
+  --city-color-rgb: 231,76,60;
+  --radius-lg: 24px;
+  --radius-md: 16px;
+  --radius-sm: 10px;
+  --sheet-height: 380px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  font-family: 'Raleway', sans-serif;
+  background: var(--dark);
+  color: var(--text);
+  position: relative;
+}
+
+/* ===== ZELLIGE DECORATIVE BG ===== */
+.zellige-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    repeating-linear-gradient(0deg, transparent, transparent 29px, rgba(201,168,76,0.04) 29px, rgba(201,168,76,0.04) 30px),
+    repeating-linear-gradient(90deg, transparent, transparent 29px, rgba(201,168,76,0.04) 29px, rgba(201,168,76,0.04) 30px);
+}
+
+/* ===== MAP ===== */
+#map { position: fixed; inset: 0; z-index: 1; }
+
+.leaflet-tile { filter: brightness(0.55) saturate(0.6) sepia(0.3) hue-rotate(10deg); }
+.leaflet-control-zoom { border: none !important; }
+.leaflet-control-zoom a {
+  background: var(--surface) !important;
+  color: var(--gold) !important;
+  border: 1px solid var(--gold-dim) !important;
+  width: 36px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  border-radius: var(--radius-sm) !important;
+  font-size: 18px !important;
+}
+.leaflet-control-zoom a:hover { background: var(--surface2) !important; }
+.leaflet-control-attribution { display: none !important; }
+
+/* ===== HEADER ===== */
+.header {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 200;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, rgba(9,8,6,0.96) 0%, rgba(9,8,6,0) 100%);
+  pointer-events: none;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: all;
+}
+
+.logo-badge {
+  width: 42px; height: 42px;
+  background: var(--gold);
+  border-radius: 13px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px;
+  box-shadow: 0 4px 16px rgba(201,168,76,0.4);
+  position: relative;
+  overflow: hidden;
+}
+.logo-badge::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.25), transparent 60%);
+}
+
+.logo-text { line-height: 1; }
+.logo-en {
+  font-size: 17px; font-weight: 900;
+  letter-spacing: 3px;
+  color: var(--text);
+}
+.logo-ar {
+  font-family: 'Amiri', serif;
+  font-size: 13px;
+  color: var(--gold);
+  margin-top: 1px;
+}
+
+/* City pill */
+.city-pill {
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(19,17,9,0.92);
+  border: 1px solid var(--gold-dim);
+  border-radius: 50px;
+  padding: 8px 14px 8px 10px;
+  cursor: pointer;
+  pointer-events: all;
+  backdrop-filter: blur(12px);
+  transition: border-color 0.2s, background 0.2s;
+  font-size: 13px; font-weight: 600;
+  color: var(--text);
+  user-select: none;
+}
+.city-pill:hover { border-color: var(--gold); background: rgba(28,25,18,0.97); }
+
+.city-pill-dot {
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: var(--city-color);
+  transition: background 0.4s;
+  flex-shrink: 0;
+}
+
+.chevron {
+  font-size: 10px;
+  color: var(--text-muted);
+  transition: transform 0.2s;
+}
+.chevron.open { transform: rotate(180deg); }
+
+/* ===== CITY DROPDOWN ===== */
+.city-dropdown {
+  position: fixed;
+  top: 70px; right: 16px;
+  width: 220px;
+  background: var(--surface);
+  border: 1px solid rgba(201,168,76,0.18);
+  border-radius: var(--radius-md);
+  z-index: 300;
+  overflow: hidden;
+  display: none;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.7), 0 0 0 1px rgba(201,168,76,0.05);
+}
+.city-dropdown.open {
+  display: block;
+  animation: ddSlide 0.18s ease;
+}
+@keyframes ddSlide {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dd-header {
+  padding: 12px 14px 8px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+}
+
+.city-opt {
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 14px;
+  cursor: pointer;
+  transition: background 0.15s;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+}
+.city-opt:last-child { border-bottom: none; }
+.city-opt:hover { background: rgba(201,168,76,0.07); }
+.city-opt.active { background: rgba(201,168,76,0.12); }
+
+.opt-dot {
+  width: 11px; height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.opt-names { flex: 1; }
+.opt-en { font-size: 13px; font-weight: 600; }
+.opt-ar { font-family: 'Amiri', serif; font-size: 12px; color: var(--text-muted); }
+
+/* ===== FABs ===== */
+.fab-col {
+  position: fixed;
+  left: 16px;
+  z-index: 150;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: bottom 0.4s cubic-bezier(0.4,0,0.2,1);
+}
+.fab-col { bottom: calc(var(--sheet-height) + 16px); }
+
+.fab {
+  width: 44px; height: 44px;
+  background: rgba(19,17,9,0.95);
+  border: 1px solid var(--gold-dim);
+  border-radius: 13px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  font-size: 19px;
+  backdrop-filter: blur(10px);
+  transition: border-color 0.2s, background 0.2s, transform 0.1s;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  user-select: none;
+}
+.fab:hover { border-color: var(--gold); background: rgba(28,25,18,0.98); }
+.fab:active { transform: scale(0.95); }
+
+/* ===== BOTTOM SHEET ===== */
+.sheet {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  z-index: 150;
+  background: var(--surface);
+  border-radius: 26px 26px 0 0;
+  border-top: 1px solid rgba(201,168,76,0.12);
+  box-shadow: 0 -20px 60px rgba(0,0,0,0.8);
+  /* decorative top border */
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent, transparent 8px,
+    rgba(201,168,76,0.1) 8px, rgba(201,168,76,0.1) 9px
+  );
+  background-size: 18px 2px;
+  background-position: top;
+  background-repeat: repeat-x;
+}
+
+.handle {
+  width: 36px; height: 4px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 2px;
+  margin: 12px auto 0;
+}
+
+.sheet-inner {
+  padding: 16px 18px 28px;
+}
+
+/* ===== BOOKING STATE ===== */
+#stBooking {}
+
+.sh-eyebrow {
+  text-align: center;
+  margin-bottom: 16px;
+}
+.sh-label {
+  font-size: 9px; font-weight: 700;
+  letter-spacing: 3px; text-transform: uppercase;
+  color: var(--gold); margin-bottom: 3px;
+}
+.sh-title {
+  font-family: 'Amiri', serif;
+  font-size: 20px; color: var(--text);
+}
+
+.inputs { display: flex; flex-direction: column; gap: 0; margin-bottom: 14px; }
+
+.inp-wrap {
+  position: relative;
+  display: flex; align-items: center;
+}
+
+.inp-icon {
+  position: absolute; left: 13px;
+  font-size: 14px; z-index: 1;
+  pointer-events: none;
+}
+
+.inp {
+  width: 100%;
+  background: var(--surface2);
+  border: 1.5px solid rgba(255,255,255,0.06);
+  border-radius: var(--radius-md);
+  padding: 13px 13px 13px 42px;
+  color: var(--text);
+  font-family: 'Raleway', sans-serif;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.inp::placeholder { color: var(--text-muted); }
+.inp:focus { border-color: rgba(201,168,76,0.4); }
+
+.route-connector {
+  display: flex; align-items: center;
+  padding: 2px 0 2px 20px;
+  gap: 8px;
+}
+.route-dots { display: flex; flex-direction: column; gap: 3px; }
+.route-dot { width: 3px; height: 3px; border-radius: 50%; background: rgba(201,168,76,0.25); }
+
+/* Primary CTA */
+.btn {
+  width: 100%;
+  background: var(--gold);
+  color: #080706;
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 15px;
+  font-family: 'Raleway', sans-serif;
+  font-size: 14px; font-weight: 800;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.2s;
+  position: relative; overflow: hidden;
+}
+.btn::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.22), transparent 55%);
+  pointer-events: none;
+}
+.btn:hover { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(201,168,76,0.35); }
+.btn:active { transform: translateY(0); box-shadow: none; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+.btn-ghost {
+  width: 100%;
+  background: none; border: none;
+  color: var(--text-muted);
+  font-family: 'Raleway', sans-serif;
+  font-size: 13px; font-weight: 500;
+  padding: 12px; cursor: pointer;
+  transition: color 0.2s;
+}
+.btn-ghost:hover { color: var(--text); }
+
+/* ===== SEARCHING STATE ===== */
+#stSearching { display: none; text-align: center; padding: 30px 0; }
+
+.spinner-ring {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  border: 2px solid rgba(201,168,76,0.15);
+  border-top-color: var(--gold);
+  animation: spin 0.9s linear infinite;
+  margin: 0 auto 16px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.search-msg {
+  font-size: 15px; font-weight: 700; margin-bottom: 5px;
+}
+.search-sub {
+  font-family: 'Amiri', serif;
+  font-size: 15px; color: var(--text-muted);
+  animation: blink 1.4s ease-in-out infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.35} }
+
+/* ===== RESULT STATE ===== */
+#stResult { display: none; }
+
+/* 3D Canvas */
+.canvas-wrap {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  height: 150px;
+  background: var(--surface2);
+  position: relative;
+  margin-bottom: 12px;
+  border: 1px solid var(--gold-dim);
+}
+#taxiCanvas { width: 100%; height: 100%; display: block; }
+
+.canvas-badge {
+  position: absolute; bottom: 10px; left: 10px;
+  background: rgba(9,8,6,0.85);
+  border: 1px solid var(--gold-dim);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 10px; font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--gold);
+}
+
+/* Driver row */
+.driver-row {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface2);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+.avatar {
+  width: 46px; height: 46px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #C9A84C 0%, #7A5C12 100%);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.driver-meta { flex: 1; }
+.driver-name { font-size: 14px; font-weight: 700; }
+.driver-stars { font-size: 11px; color: var(--gold); margin-top: 2px; }
+.plate {
+  background: rgba(201,168,76,0.12);
+  border: 1px solid rgba(201,168,76,0.28);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px; font-weight: 800;
+  color: var(--gold);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+/* Stats */
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.stat {
+  background: var(--surface2);
+  border-radius: var(--radius-sm);
+  padding: 10px 8px;
+  text-align: center;
+}
+.stat-val {
+  font-size: 22px; font-weight: 900;
+  color: var(--gold);
+  line-height: 1;
+}
+.stat-unit { font-size: 10px; font-weight: 700; color: var(--gold); opacity: 0.7; }
+.stat-lbl {
+  font-size: 9px; font-weight: 700;
+  letter-spacing: 1px; text-transform: uppercase;
+  color: var(--text-muted); margin-top: 3px;
+}
+
+/* Moroccan ornament divider */
+.ornament {
+  display: flex; align-items: center; gap: 8px;
+  margin: 10px 0;
+  color: rgba(201,168,76,0.25);
+  font-size: 13px;
+}
+.ornament::before, .ornament::after {
+  content: '';
+  flex: 1; height: 1px;
+  background: rgba(201,168,76,0.1);
+}
+
+/* ===== CONFIRMED STATE ===== */
+#stConfirmed { display: none; text-align: center; padding: 20px 0; }
+
+.confirm-icon {
+  width: 64px; height: 64px;
+  border-radius: 50%;
+  background: rgba(201,168,76,0.1);
+  border: 2px solid var(--gold-dim);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px;
+  margin: 0 auto 12px;
+  animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes popIn {
+  from { transform: scale(0); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.confirm-title { font-size: 19px; font-weight: 800; margin-bottom: 4px; }
+.confirm-ar {
+  font-family: 'Amiri', serif;
+  font-size: 16px; color: var(--gold);
+  margin-bottom: 16px;
+}
+
+.countdown-card {
+  background: var(--surface2);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  margin-bottom: 14px;
+}
+.countdown-lbl { font-size: 11px; color: var(--text-muted); margin-bottom: 6px; font-weight: 600; }
+.countdown-val {
+  font-size: 32px; font-weight: 900;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== TOAST ===== */
+.toast {
+  position: fixed;
+  top: 72px; left: 50%;
+  transform: translateX(-50%) translateY(-12px);
+  background: var(--surface);
+  border: 1px solid rgba(201,168,76,0.25);
+  border-radius: 50px;
+  padding: 9px 18px;
+  font-size: 12px; font-weight: 600;
+  color: var(--gold);
+  z-index: 400;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ===== MOROCCAN FRAME CORNERS ===== */
+.corner {
+  position: fixed;
+  pointer-events: none;
+  z-index: 100;
+  opacity: 0.18;
+}
+.corner-tl { top: 0; left: 0; }
+.corner-tr { top: 0; right: 0; transform: scaleX(-1); }
+
+/* ===== MOBILE ===== */
+@media (max-width: 420px) {
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stats .stat:last-child { grid-column: span 2; }
+  .canvas-wrap { height: 130px; }
+}
+
+/* ===== SCROLLBAR ===== */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--gold-dim); border-radius: 2px; }
+
+/* Leaflet popup dark theme */
+.leaflet-popup-content-wrapper {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--gold-dim) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important;
+}
+.leaflet-popup-tip { background: var(--surface) !important; }
+</style>
+</head>
+<body>
+
+<!-- Zellige grid bg -->
+<div class="zellige-bg"></div>
+
+<!-- Map -->
+<div id="map"></div>
+
+<!-- Moroccan frame corners -->
+<svg class="corner corner-tl" width="90" height="90" viewBox="0 0 90 90" xmlns="http://www.w3.org/2000/svg">
+  <path d="M0 0 H90 V6 H6 V90 H0 Z" fill="#C9A84C"/>
+  <path d="M0 0 H50 V2 H2 V50 H0 Z" fill="#C9A84C"/>
+  <path d="M12 0 V12 H0" fill="none" stroke="#C9A84C" stroke-width="1.5"/>
+  <circle cx="0" cy="0" r="22" fill="none" stroke="#C9A84C" stroke-width="0.8" stroke-dasharray="3,4"/>
+  <circle cx="0" cy="0" r="40" fill="none" stroke="#C9A84C" stroke-width="0.5" stroke-dasharray="2,5"/>
+  <!-- 8-point star at corner -->
+  <polygon points="8,0 10,6 16,4 12,9 18,10 12,12 14,18 10,14 8,20 6,14 0,16 4,12 -2,10 4,9 0,4 6,6" fill="#C9A84C" transform="translate(0,0) scale(0.7)" opacity="0.5"/>
+</svg>
+<svg class="corner corner-tr" width="90" height="90" viewBox="0 0 90 90" xmlns="http://www.w3.org/2000/svg">
+  <path d="M0 0 H90 V6 H6 V90 H0 Z" fill="#C9A84C"/>
+  <path d="M0 0 H50 V2 H2 V50 H0 Z" fill="#C9A84C"/>
+  <path d="M12 0 V12 H0" fill="none" stroke="#C9A84C" stroke-width="1.5"/>
+  <circle cx="0" cy="0" r="22" fill="none" stroke="#C9A84C" stroke-width="0.8" stroke-dasharray="3,4"/>
+  <circle cx="0" cy="0" r="40" fill="none" stroke="#C9A84C" stroke-width="0.5" stroke-dasharray="2,5"/>
+</svg>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Header -->
+<header class="header">
+  <div class="logo">
+    <div class="logo-badge">🚕</div>
+    <div class="logo-text">
+      <div class="logo-en">PETITGO</div>
+      <div class="logo-ar">بيتي غو</div>
+    </div>
+  </div>
+
+  <div class="city-pill" id="cityPill" onclick="toggleDD()">
+    <div class="city-pill-dot" id="pillDot"></div>
+    <span id="pillCityName">Casablanca</span>
+    <span class="chevron" id="chevron">▾</span>
+  </div>
+</header>
+
+<!-- City dropdown -->
+<div class="city-dropdown" id="cityDD">
+  <div class="dd-header">Select Your City</div>
+</div>
+
+<!-- FABs -->
+<div class="fab-col" id="fabCol">
+  <div class="fab" onclick="centerMap()" title="My location">📍</div>
+  <div class="fab" onclick="toast('🔄 Refreshing nearby taxis...')" title="Refresh">🔄</div>
+</div>
+
+<!-- Bottom Sheet -->
+<div class="sheet" id="sheet">
+  <div class="handle"></div>
+  <div class="sheet-inner">
+
+    <!-- BOOKING -->
+    <div id="stBooking">
+      <div class="sh-eyebrow">
+        <div class="sh-label">Find Your Ride</div>
+        <div class="sh-title">أين تريد أن تذهب؟</div>
+      </div>
+
+      <div class="inputs">
+        <div class="inp-wrap">
+          <span class="inp-icon">🟢</span>
+          <input class="inp" id="inPickup" type="text" placeholder="Pickup location...">
+        </div>
+        <div class="route-connector">
+          <div class="route-dots">
+            <div class="route-dot"></div>
+            <div class="route-dot"></div>
+            <div class="route-dot"></div>
+          </div>
+        </div>
+        <div class="inp-wrap">
+          <span class="inp-icon">🔴</span>
+          <input class="inp" id="inDest" type="text" placeholder="Where to? وين غادي؟">
+        </div>
+      </div>
+
+      <button class="btn" onclick="doSearch()">🚕 &nbsp;Find Nearest Taxi</button>
+    </div>
+
+    <!-- SEARCHING -->
+    <div id="stSearching">
+      <div class="spinner-ring"></div>
+      <div class="search-msg">Searching nearby taxis...</div>
+      <div class="search-sub">نبحث عن أقرب سائق متاح</div>
+    </div>
+
+    <!-- RESULT -->
+    <div id="stResult">
+      <div class="canvas-wrap">
+        <canvas id="taxiCanvas"></canvas>
+        <div class="canvas-badge" id="taxiBadge">🔴 PETIT TAXI</div>
+      </div>
+
+      <div class="driver-row">
+        <div class="avatar">👨</div>
+        <div class="driver-meta">
+          <div class="driver-name" id="driverName">Mohammed A.</div>
+          <div class="driver-stars" id="driverStars">★★★★★ 4.9 · 2,341 trips</div>
+        </div>
+        <div class="plate" id="driverPlate">A·12345</div>
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-val" id="sEta">—</div>
+          <div class="stat-unit">min</div>
+          <div class="stat-lbl">Away</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val" id="sDur">—</div>
+          <div class="stat-unit">min</div>
+          <div class="stat-lbl">Trip Time</div>
+        </div>
+        <div class="stat">
+          <div class="stat-val" id="sPrice">—</div>
+          <div class="stat-unit">DH</div>
+          <div class="stat-lbl">Estimated</div>
+        </div>
+      </div>
+
+      <div class="ornament">✦ &nbsp; ✦ &nbsp; ✦</div>
+
+      <button class="btn" id="confirmBtn" onclick="doConfirm()">
+        ✓ &nbsp;Confirm Ride — <span id="btnPrice">— DH</span>
+      </button>
+      <button class="btn-ghost" onclick="doCancel()">Cancel</button>
+    </div>
+
+    <!-- CONFIRMED -->
+    <div id="stConfirmed">
+      <div class="confirm-icon">✅</div>
+      <div class="confirm-title">Ride Confirmed!</div>
+      <div class="confirm-ar">سيارتك في الطريق إليك</div>
+
+      <div class="countdown-card">
+        <div class="countdown-lbl">Driver arriving in approximately</div>
+        <div class="countdown-val" id="cdVal">0:00</div>
+      </div>
+
+      <button class="btn" onclick="doReset()" style="background:var(--surface3); color:var(--text); box-shadow:none;">
+        Done
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   DATA
+============================================================ */
+const CITIES = {
+  casablanca: { name:'Casablanca', ar:'الدار البيضاء', color:'#E74C3C', lat:33.5731, lng:-7.5898 },
+  rabat:       { name:'Rabat',       ar:'الرباط',        color:'#3498DB', lat:34.0209, lng:-6.8416 },
+  marrakech:   { name:'Marrakech',   ar:'مراكش',         color:'#F1C40F', lat:31.6295, lng:-7.9811 },
+  fes:         { name:'Fes',         ar:'فاس',           color:'#E74C3C', lat:34.0181, lng:-5.0078 },
+  agadir:      { name:'Agadir',      ar:'أكادير',        color:'#E67E22', lat:30.4278, lng:-9.5981 },
+  chefchaouen: { name:'Chefchaouen', ar:'شفشاون',        color:'#5DADE2', lat:35.1714, lng:-5.2697 },
+  tangier:     { name:'Tangier',     ar:'طنجة',          color:'#27AE60', lat:35.7595, lng:-5.8340 },
+  meknes:      { name:'Meknes',      ar:'مكناس',         color:'#9B59B6', lat:33.8935, lng:-5.5473 },
+};
+
+const DRIVERS = [
+  { name:'Mohammed A.', stars:'★★★★★ 4.9 · 2,341 trips' },
+  { name:'Youssef K.',  stars:'★★★★½ 4.7 · 987 trips'  },
+  { name:'Ahmed M.',    stars:'★★★★★ 4.8 · 1,654 trips' },
+  { name:'Hassan B.',   stars:'★★★★★ 5.0 · 503 trips'  },
+  { name:'Omar F.',     stars:'★★★★½ 4.6 · 3,201 trips' },
+  { name:'Khalid R.',   stars:'★★★★★ 4.9 · 772 trips'  },
+];
+const PLATES = ['A·12345','B·98741','D·45821','H·77331','T·22198','M·60023','N·11784'];
+
+/* ============================================================
+   STATE
+============================================================ */
+let currentCity = 'casablanca';
+let leafMap, taxiMarkers = [], routeLayer;
+let threeRenderer, threeScene, threeCamera, taxiGroup, rafId;
+let cdInterval;
+
+/* ============================================================
+   INIT
+============================================================ */
+document.addEventListener('DOMContentLoaded', () => {
+  buildCityDD();
+  initMap();
+  applyCity('casablanca');
+});
+
+/* ============================================================
+   MAP
+============================================================ */
+function initMap() {
+  leafMap = L.map('map', { zoomControl:false })
+    .setView([CITIES.casablanca.lat, CITIES.casablanca.lng], 14);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution:'© OpenStreetMap contributors'
+  }).addTo(leafMap);
+
+  L.control.zoom({ position:'bottomright' }).addTo(leafMap);
+
+  leafMap.on('click', closeDD);
+}
+
+function spawnTaxis() {
+  taxiMarkers.forEach(m => m.remove());
+  taxiMarkers = [];
+  const c = CITIES[currentCity];
+  const n = 5 + Math.floor(Math.random() * 5);
+
+  for (let i = 0; i < n; i++) {
+    const lat = c.lat + (Math.random() - 0.5) * 0.045;
+    const lng = c.lng + (Math.random() - 0.5) * 0.045;
+
+    const icon = L.divIcon({
+      className: '',
+      html: `
+        <div style="
+          position:relative;
+          width:34px; height:34px;
+        ">
+          <div style="
+            position:absolute; inset:0;
+            background:${c.color};
+            border-radius:50% 50% 50% 0;
+            transform:rotate(-45deg);
+            border:2.5px solid rgba(255,255,255,0.9);
+            box-shadow:0 3px 12px rgba(0,0,0,0.45);
+          "></div>
+          <span style="
+            position:absolute; inset:0;
+            display:flex; align-items:center; justify-content:center;
+            font-size:15px;
+          ">🚕</span>
+        </div>`,
+      iconSize:[34,34],
+      iconAnchor:[17,34],
+    });
+
+    const d = DRIVERS[i % DRIVERS.length];
+    const m = L.marker([lat, lng], { icon }).addTo(leafMap);
+    m.bindPopup(`
+      <div style="font-family:Raleway,sans-serif;min-width:130px;">
+        <div style="font-weight:700;font-size:13px;margin-bottom:3px;">${d.name}</div>
+        <div style="color:${c.color};font-size:11px;font-weight:700;">● Available</div>
+        <div style="font-size:11px;margin-top:4px;opacity:0.7;">${1 + Math.floor(Math.random()*6)} min away</div>
+      </div>
+    `);
+    taxiMarkers.push(m);
+  }
+
+  // Gently drift taxis every 2.5s
+  setInterval(() => {
+    taxiMarkers.forEach(m => {
+      const p = m.getLatLng();
+      m.setLatLng([p.lat + (Math.random()-0.5)*0.0006, p.lng + (Math.random()-0.5)*0.0006]);
+    });
+  }, 2500);
+}
+
+function drawRoute() {
+  if (routeLayer) { routeLayer.remove(); routeLayer = null; }
+  const c = CITIES[currentCity];
+  const p1 = [c.lat + (Math.random()-0.5)*0.02, c.lng + (Math.random()-0.5)*0.02];
+  const mid = [c.lat + (Math.random()-0.5)*0.01, c.lng + (Math.random()-0.5)*0.01];
+  const p2 = [c.lat + (Math.random()-0.5)*0.02, c.lng + (Math.random()-0.5)*0.02];
+
+  routeLayer = L.polyline([p1, mid, p2], {
+    color: c.color, weight:4, opacity:0.75,
+    dashArray:'10,7', lineCap:'round'
+  }).addTo(leafMap);
+
+  leafMap.fitBounds(routeLayer.getBounds(), { padding:[80,80] });
+}
+
+function centerMap() {
+  const c = CITIES[currentCity];
+  leafMap.flyTo([c.lat, c.lng], 14, { duration:1.4 });
+}
+
+/* ============================================================
+   CITY
+============================================================ */
+function buildCityDD() {
+  const dd = document.getElementById('cityDD');
+  Object.entries(CITIES).forEach(([key, c]) => {
+    const el = document.createElement('div');
+    el.className = 'city-opt';
+    el.id = `opt-${key}`;
+    el.innerHTML = `
+      <div class="opt-dot" style="background:${c.color}"></div>
+      <div class="opt-names">
+        <div class="opt-en">${c.name}</div>
+        <div class="opt-ar">${c.ar}</div>
+      </div>`;
+    el.onclick = () => { applyCity(key); closeDD(); };
+    dd.appendChild(el);
+  });
+}
+
+function applyCity(key) {
+  currentCity = key;
+  const c = CITIES[key];
+
+  document.documentElement.style.setProperty('--city-color', c.color);
+  document.getElementById('pillDot').style.background = c.color;
+  document.getElementById('pillCityName').textContent = c.name;
+
+  document.querySelectorAll('.city-opt').forEach(el => el.classList.remove('active'));
+  const opt = document.getElementById(`opt-${key}`);
+  if (opt) opt.classList.add('active');
+
+  leafMap.flyTo([c.lat, c.lng], 14, { duration:1.5 });
+  spawnTaxis();
+  toast(`${c.name} — ${c.ar}`);
+
+  // Update taxi 3D color if active
+  if (taxiGroup) recolorTaxi(c.color);
+}
+
+function toggleDD() {
+  const dd = document.getElementById('cityDD');
+  const ch = document.getElementById('chevron');
+  dd.classList.toggle('open');
+  ch.classList.toggle('open');
+}
+function closeDD() {
+  document.getElementById('cityDD').classList.remove('open');
+  document.getElementById('chevron').classList.remove('open');
+}
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('#cityDD') && !e.target.closest('#cityPill')) closeDD();
+});
+
+/* ============================================================
+   BOOKING FLOW
+============================================================ */
+function setView(id) {
+  ['stBooking','stSearching','stResult','stConfirmed'].forEach(s => {
+    document.getElementById(s).style.display = (s === id) ? 'block' : 'none';
+  });
+}
+
+function doSearch() {
+  const dest = document.getElementById('inDest').value.trim();
+  if (!dest) {
+    document.getElementById('inDest').focus();
+    toast('Enter a destination first 📍');
+    return;
+  }
+  setView('stSearching');
+
+  setTimeout(() => {
+    const c = CITIES[currentCity];
+    const eta   = 2 + Math.floor(Math.random() * 7);
+    const dur   = 7 + Math.floor(Math.random() * 18);
+    const price = 15 + Math.floor(Math.random() * 65);
+    const d     = DRIVERS[Math.floor(Math.random() * DRIVERS.length)];
+
+    document.getElementById('sEta').textContent   = eta;
+    document.getElementById('sDur').textContent   = dur;
+    document.getElementById('sPrice').textContent = price;
+    document.getElementById('btnPrice').textContent = `${price} DH`;
+    document.getElementById('driverName').textContent  = d.name;
+    document.getElementById('driverStars').textContent = d.stars;
+    document.getElementById('driverPlate').textContent = PLATES[Math.floor(Math.random()*PLATES.length)];
+    document.getElementById('taxiBadge').textContent   = `${colorEmoji(c.color)} PETIT TAXI`;
+
+    drawRoute();
+    setView('stResult');
+    init3D();
+  }, 2400);
+}
+
+function colorEmoji(hex) {
+  const map = { '#E74C3C':'🔴','#3498DB':'🔵','#F1C40F':'🟡','#E67E22':'🟠','#5DADE2':'🔵','#27AE60':'🟢','#9B59B6':'🟣' };
+  return map[hex] || '🚕';
+}
+
+function doConfirm() {
+  kill3D();
+  setView('stConfirmed');
+  toast('🎉 Confirmed! سيارتك في الطريق');
+  startCD(4 * 60 + Math.floor(Math.random() * 120));
+}
+
+function doCancel() {
+  kill3D();
+  if (routeLayer) { routeLayer.remove(); routeLayer = null; }
+  centerMap();
+  setView('stBooking');
+}
+
+function doReset() {
+  clearInterval(cdInterval);
+  doCancel();
+  document.getElementById('inPickup').value = '';
+  document.getElementById('inDest').value   = '';
+}
+
+function startCD(s) {
+  clearInterval(cdInterval);
+  const el = document.getElementById('cdVal');
+  function tick() {
+    const m = Math.floor(s/60), sec = s%60;
+    el.textContent = `${m}:${sec.toString().padStart(2,'0')}`;
+    if (s <= 0) { clearInterval(cdInterval); el.textContent = 'Arrived! 🎉'; return; }
+    s--;
+  }
+  tick();
+  cdInterval = setInterval(tick, 1000);
+}
+
+/* ============================================================
+   THREE.JS 3D TAXI
+============================================================ */
+function init3D() {
+  const canvas = document.getElementById('taxiCanvas');
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  const c = CITIES[currentCity];
+
+  threeScene = new THREE.Scene();
+  threeScene.background = new THREE.Color(0x1C1912);
+  threeScene.fog = new THREE.Fog(0x1C1912, 12, 22);
+
+  threeCamera = new THREE.PerspectiveCamera(42, W/H, 0.1, 50);
+  threeCamera.position.set(4.5, 2.8, 5.5);
+  threeCamera.lookAt(0, 0.1, 0);
+
+  threeRenderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+  threeRenderer.setSize(W, H);
+  threeRenderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  threeRenderer.shadowMap.enabled = true;
+  threeRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  threeRenderer.outputEncoding = THREE.sRGBEncoding;
+
+  // Lights
+  threeScene.add(new THREE.AmbientLight(0xf0e6d3, 0.45));
+
+  const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+  sun.position.set(5, 9, 4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.width = 512;
+  sun.shadow.mapSize.height = 512;
+  threeScene.add(sun);
+
+  const gold = new THREE.PointLight(0xC9A84C, 1.2, 12);
+  gold.position.set(-3.5, 2, -2);
+  threeScene.add(gold);
+
+  const fill = new THREE.PointLight(0x3090FF, 0.3, 10);
+  fill.position.set(3, -1, 3);
+  threeScene.add(fill);
+
+  // Ground
+  const gnd = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 18),
+    new THREE.MeshStandardMaterial({ color:0x0E0C09, roughness:0.9, metalness:0.2 })
+  );
+  gnd.rotation.x = -Math.PI/2;
+  gnd.position.y = -0.8;
+  gnd.receiveShadow = true;
+  threeScene.add(gnd);
+
+  // Soft ground reflection circle
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(2.5, 32),
+    new THREE.MeshBasicMaterial({ color:c.color, transparent:true, opacity:0.06 })
+  );
+  disc.rotation.x = -Math.PI/2;
+  disc.position.y = -0.79;
+  threeScene.add(disc);
+
+  taxiGroup = buildTaxi(c.color);
+  threeScene.add(taxiGroup);
+
+  let t = 0;
+  function loop() {
+    rafId = requestAnimationFrame(loop);
+    t += 0.012;
+    taxiGroup.rotation.y = t * 0.4;
+    taxiGroup.position.y = Math.sin(t * 1.2) * 0.04;
+    threeRenderer.render(threeScene, threeCamera);
+  }
+  loop();
+}
+
+function buildTaxi(hexColor) {
+  const g = new THREE.Group();
+  const col = new THREE.Color(hexColor);
+
+  const bodyMat   = new THREE.MeshStandardMaterial({ color:col, metalness:0.28, roughness:0.38 });
+  const blackMat  = new THREE.MeshStandardMaterial({ color:0x111111, metalness:0.55, roughness:0.45 });
+  const glassMat  = new THREE.MeshStandardMaterial({ color:0x7AB8F5, transparent:true, opacity:0.48, metalness:0.8, roughness:0.05 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color:0xCCCCCC, metalness:0.92, roughness:0.08 });
+  const liteMat   = new THREE.MeshStandardMaterial({ color:0xFFEE88, emissive:0xFFDD44, emissiveIntensity:0.9 });
+  const signMat   = new THREE.MeshStandardMaterial({ color:0xFFE000, emissive:0xFFCC00, emissiveIntensity:0.6, metalness:0.1, roughness:0.5 });
+  const tireMat   = blackMat;
+
+  function box(w,h,d,mat,x,y,z) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+    m.position.set(x,y,z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  }
+  function cyl(rt,rb,h,seg,mat,x,y,z,rx,ry,rz) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg), mat);
+    m.position.set(x,y,z);
+    if(rx) m.rotation.x = rx;
+    if(ry) m.rotation.y = ry;
+    if(rz) m.rotation.z = rz;
+    m.castShadow = true;
+    return m;
+  }
+
+  // — Body lower —
+  const body = box(2.5,0.6,1.15, bodyMat, 0,-0.18,0);
+  body.userData.isBody = true;
+  g.add(body);
+
+  // — Cabin —
+  const cabin = box(1.6,0.52,1.05, bodyMat, -0.08,0.38,0);
+  cabin.userData.isBody = true;
+  g.add(cabin);
+
+  // — Windshields (front/rear) —
+  g.add(box(1.3,0.37,0.03, glassMat, -0.08,0.37,0.535));
+  g.add(box(1.3,0.37,0.03, glassMat, -0.08,0.37,-0.535));
+
+  // — Side windows —
+  g.add(box(0.03,0.3,0.9, glassMat, 0.575,0.38,0));
+  g.add(box(0.03,0.3,0.9, glassMat, -0.755,0.38,0));
+
+  // — Wheels (4) + hubcaps —
+  const wxz = [[0.9,0.58],[0.9,-0.58],[-0.9,0.58],[-0.9,-0.58]];
+  wxz.forEach(([wx,wz]) => {
+    g.add(cyl(0.22,0.22,0.14, 18, tireMat, wx,-0.51,wz, Math.PI/2,0,0));
+    g.add(cyl(0.12,0.12,0.155,10, chromeMat, wx,-0.51,wz, Math.PI/2,0,0));
+    // lug nuts
+    for(let a=0;a<5;a++){
+      const ang = a*(Math.PI*2/5);
+      g.add(cyl(0.025,0.025,0.16,6, blackMat,
+        wx+Math.cos(ang)*0.075, -0.51, wz+Math.sin(ang)*0.075,
+        Math.PI/2,0,0));
+    }
+  });
+
+  // — Headlights —
+  g.add(box(0.22,0.1,0.04, liteMat, 0.35,-0.15,0.58));
+  g.add(box(0.22,0.1,0.04, liteMat,-0.35,-0.15,0.58));
+  // Tail lights
+  const redLite = new THREE.MeshStandardMaterial({ color:0xFF3333, emissive:0xFF1111, emissiveIntensity:0.8 });
+  g.add(box(0.22,0.1,0.04, redLite, 0.35,-0.15,-0.58));
+  g.add(box(0.22,0.1,0.04, redLite,-0.35,-0.15,-0.58));
+
+  // — Bumpers —
+  g.add(box(2.55,0.09,0.08, chromeMat, 0,-0.44,0.58));
+  g.add(box(2.55,0.09,0.08, chromeMat, 0,-0.44,-0.58));
+
+  // — Taxi roof sign —
+  g.add(box(0.55,0.14,0.22, signMat, 0,0.71,0));
+
+  // — Door handles —
+  g.add(box(0.04,0.035,0.28, chromeMat, 0.615,-0.08,0));
+  g.add(box(0.04,0.035,0.28, chromeMat,-0.775,-0.08,0));
+
+  // — Side mirrors —
+  g.add(box(0.05,0.07,0.12, bodyMat,  0.64, 0.22, 0.42));
+  g.add(box(0.05,0.07,0.12, bodyMat, -0.80, 0.22, 0.42));
+
+  // — Antenna —
+  g.add(cyl(0.012,0.006,0.35,6, chromeMat, 0.3,0.91,0, 0,0,0));
+
+  // tag body parts for recolor
+  g.children.forEach(child => {
+    if (child.userData.isBody) child.userData.bodyPart = true;
+  });
+
+  return g;
+}
+
+function recolorTaxi(hexColor) {
+  if (!taxiGroup) return;
+  const col = new THREE.Color(hexColor);
+  taxiGroup.children.forEach(child => {
+    if (child.userData.isBody && child.material) {
+      child.material.color.set(col);
+    }
+  });
+}
+
+function kill3D() {
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  if (threeRenderer) { threeRenderer.dispose(); threeRenderer = null; }
+  taxiGroup = null; threeScene = null;
+}
+
+/* ============================================================
+   TOAST
+============================================================ */
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+/* ============================================================
+   FAB position adapts to sheet height
+============================================================ */
+(function() {
+  const sheet = document.getElementById('sheet');
+  const fabs  = document.getElementById('fabCol');
+  const ro = new ResizeObserver(() => {
+    fabs.style.bottom = (sheet.offsetHeight + 14) + 'px';
+  });
+  ro.observe(sheet);
+})();
+</script>
+</body>
+</html>
